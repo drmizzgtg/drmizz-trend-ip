@@ -1,0 +1,475 @@
+```html
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>DRMIZZ TREND ANDROID</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #050508;
+            font-family: 'Inter', sans-serif;
+            touch-action: manipulation;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            pointer-events: none; /* Pastikan kanvas tidak pernah memblokir sentuhan tombol */
+        }
+        button, select {
+            touch-action: manipulation;
+            cursor: pointer;
+        }
+        /* Kontrol sudut kanan atas memudar otomatis agar bersih saat rekam layar */
+        #corner-controls {
+            transition: opacity 0.35s ease;
+        }
+        #corner-controls.auto-dim {
+            opacity: 0.14;
+        }
+        #corner-controls:hover,
+        #corner-controls:focus-within,
+        #corner-controls:active {
+            opacity: 1;
+        }
+    </style>
+</head>
+<body class="relative w-screen h-screen overflow-hidden bg-[#050508]">
+
+    <!-- Video input kamera tersembunyi -->
+    <video id="camera-video" class="hidden" playsinline autoplay muted></video>
+
+    <!-- Kanvas utama penuh layar (tanpa garis/titik visual sensor) -->
+    <canvas id="ar-canvas"></canvas>
+
+    <!-- Kontrol minimal sudut kanan atas (otomatis memudar saat tidak disentuh) -->
+    <div id="corner-controls" class="hidden fixed top-3 right-3 z-40 flex items-center gap-1.5">
+        <select
+            id="camera-select"
+            aria-label="Pilih Kamera"
+            class="px-2.5 py-1.5 rounded-xl bg-black/70 text-white/90 text-xs border border-white/15 backdrop-blur-md focus:outline-none max-w-[145px]"
+        >
+            <option value="">Kamera</option>
+        </select>
+        <button
+            id="flip-camera-btn"
+            type="button"
+            aria-label="Balik Kamera"
+            class="px-2.5 py-1.5 rounded-xl bg-black/70 hover:bg-black/90 active:scale-95 text-white/90 text-xs font-medium border border-white/15 backdrop-blur-md transition"
+        >
+            Balik
+        </button>
+    </div>
+
+    <!-- Kontrol minimal bawah khusus saat Mode Uji Tanpa Kamera aktif -->
+    <div id="sim-bar" class="hidden fixed bottom-4 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2 px-3 py-2 rounded-2xl bg-black/70 border border-white/15 backdrop-blur-md">
+        <button
+            type="button"
+            data-sim="LOVE"
+            class="sim-hold-btn px-3 py-2 rounded-xl bg-white/10 active:bg-pink-600 text-white text-xs font-medium transition select-none"
+        >
+            Tahan Love
+        </button>
+        <button
+            type="button"
+            data-sim="DISLIKE"
+            class="sim-hold-btn px-3 py-2 rounded-xl bg-white/10 active:bg-sky-600 text-white text-xs font-medium transition select-none"
+        >
+            Tahan Hujan
+        </button>
+        <button
+            type="button"
+            data-sim="SPIDERMAN"
+            class="sim-hold-btn px-3 py-2 rounded-xl bg-white/10 active:bg-purple-600 text-white text-xs font-medium transition select-none"
+        >
+            Tahan DJ
+        </button>
+    </div>
+
+    <!-- Layar Awal Minimalis dengan Z-Index Tertinggi untuk Kompatibilitas Google Sites Iframe -->
+    <div id="start-overlay" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#050508]/95 backdrop-blur-md">
+        <div class="w-full max-w-sm rounded-3xl bg-white/[0.04] border border-white/10 p-6 text-center shadow-2xl">
+            <h1 class="text-lg font-semibold text-white tracking-tight">
+                drmizz trend android
+            </h1>
+            <p class="mt-2 text-xs text-white/60 leading-relaxed">
+                Tahan gerakan jari <strong>Love</strong>, <strong>Jempol ke Bawah</strong>, atau <strong>Spider-Man</strong> untuk memunculkan efek.
+            </p>
+
+            <!-- Kotak Diagnostik / Bantuan Sandbox Google Sites -->
+            <div id="status-box" class="hidden mt-4 p-3.5 rounded-2xl bg-amber-500/15 border border-amber-400/30 text-left text-xs text-amber-100 leading-relaxed space-y-2.5">
+                <p id="status-text"></p>
+                <button
+                    id="open-tab-btn"
+                    type="button"
+                    class="w-full py-2.5 px-3 rounded-xl bg-amber-400 text-black hover:bg-amber-300 active:scale-[0.98] font-semibold text-xs transition"
+                >
+                    Buka Layar Penuh (Tab Baru)
+                </button>
+            </div>
+
+            <!-- Tombol Utama Aktifkan Kamera -->
+            <button
+                id="start-btn"
+                type="button"
+                class="mt-5 w-full py-3.5 px-5 rounded-2xl bg-white text-black hover:bg-white/90 active:scale-[0.98] font-semibold text-sm transition shadow-lg"
+            >
+                Aktifkan Kamera
+            </button>
+
+            <!-- Tombol Cadangan Mode Tanpa Kamera -->
+            <button
+                id="sim-mode-btn"
+                type="button"
+                class="mt-2.5 w-full py-2.5 px-4 rounded-2xl bg-white/[0.06] hover:bg-white/[0.12] active:scale-[0.98] text-white/75 font-medium text-xs border border-white/10 transition"
+            >
+                Mode Tanpa Kamera (Uji Efek)
+            </button>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ============================================================================
+         * DRMIZZ TREND ANDROID
+         * - Kompatibel 100% di Google Sites (Iframe Sandbox) & Browser Android
+         * - 60 FPS Ringan (MediaPipe Hands Lite modelComplexity: 0 + 640x360)
+         * - Tampilan Ultra-Bersih (Tanpa skeleton jari & tanpa ikon overlay)
+         * - Hold-to-Activate: Love (Hati), Jempol ke Bawah (Hujan), Spider-Man (DJ)
+         * ============================================================================
+         */
+
+        const videoEl = document.getElementById('camera-video');
+        const canvasEl = document.getElementById('ar-canvas');
+        const ctx = canvasEl.getContext('2d', { alpha: false, desynchronized: true });
+
+        // Kanvas offscreen berukuran optimal untuk komposisi latar belakang DJ tanpa membebani GPU
+        const bgLayer = document.createElement('canvas');
+        const bgCtx = bgLayer.getContext('2d', { alpha: false });
+        const subjectLayer = document.createElement('canvas');
+        const subjectCtx = subjectLayer.getContext('2d');
+
+        const startOverlay = document.getElementById('start-overlay');
+        const startBtn = document.getElementById('start-btn');
+        const simModeBtn = document.getElementById('sim-mode-btn');
+        const openTabBtn = document.getElementById('open-tab-btn');
+        const statusBox = document.getElementById('status-box');
+        const statusText = document.getElementById('status-text');
+        const cornerControls = document.getElementById('corner-controls');
+        const cameraSelect = document.getElementById('camera-select');
+        const flipCameraBtn = document.getElementById('flip-camera-btn');
+        const simBar = document.getElementById('sim-bar');
+
+        // Multi-CDN untuk pemuatan MediaPipe Hands Lite secara asynchronous di latar belakang
+        const CDN_SOURCES = [
+            'https://cdn.jsdelivr.net/npm/@mediapipe/hands',
+            'https://unpkg.com/@mediapipe/hands',
+            'https://fastly.jsdelivr.net/npm/@mediapipe/hands'
+        ];
+
+        // State kamera & perangkat
+        let activeStream = null;
+        let availableCameras = [];
+        let selectedDeviceId = '';
+        let facingMode = 'user';
+        let isMirrored = true;
+        let isSimulationMode = false;
+        let simHeldGesture = 'NONE';
+        let dimTimer = null;
+        let isStartingCamera = false;
+
+        // State pelacakan MediaPipe Hands Lite
+        let handsDetector = null;
+        let isModelLoading = false;
+        let isModelReady = false;
+        let isInferencing = false;
+        let lastInferenceTime = 0;
+        const INFERENCE_INTERVAL_MS = 28; // ~35 Hz AI tracking, render kanvas tetap 60 FPS
+
+        let rawLandmarks = [];
+        let smoothLandmarks = [];
+        const SMOOTH_FACTOR = 0.56;
+
+        // State gestur Hold-to-Activate
+        let activeEffect = 'NONE'; // 'NONE' | 'LOVE' | 'DISLIKE' | 'SPIDERMAN'
+        let pendingEffect = 'NONE';
+        let pendingFrames = 0;
+        const ACTIVATE_FRAMES = 2;
+        const RELEASE_FRAMES = 2;
+
+        // Pool partikel ringan agar bebas frame drop saat rekam layar
+        const hearts = [];
+        const MAX_HEARTS = 85;
+
+        const rainDrops = [];
+        const MAX_RAIN = 145;
+        const splashes = [];
+        const MAX_SPLASHES = 42;
+
+        const eqBars = new Float32Array(22);
+
+        // --- Penyesuaian Ukuran Kanvas ---
+        function resizeCanvases() {
+            const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+            const w = Math.max(1, Math.floor(window.innerWidth * dpr));
+            const h = Math.max(1, Math.floor(window.innerHeight * dpr));
+
+            canvasEl.width = w;
+            canvasEl.height = h;
+
+            const subW = Math.max(320, Math.floor(w * 0.65));
+            const subH = Math.max(180, Math.floor(h * 0.65));
+            bgLayer.width = subW;
+            bgLayer.height = subH;
+            subjectLayer.width = subW;
+            subjectLayer.height = subH;
+        }
+        window.addEventListener('resize', resizeCanvases);
+        resizeCanvases();
+
+        // --- Auto-Fade Kontrol Sudut Kanan Atas ---
+        function triggerCornerWake() {
+            cornerControls.classList.remove('auto-dim');
+            clearTimeout(dimTimer);
+            dimTimer = setTimeout(() => {
+                cornerControls.classList.add('auto-dim');
+            }, 2500);
+        }
+        cornerControls.addEventListener('pointerdown', triggerCornerWake);
+        cornerControls.addEventListener('pointermove', triggerCornerWake);
+
+        // --- Peluncur Tab Baru Mandiri (Solusi Sandbox Iframe Google Sites) ---
+        function openStandaloneTab() {
+            try {
+                const fullHtml = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+                const blob = new Blob([fullHtml], { type: 'text/html;charset=utf-8' });
+                const blobUrl = URL.createObjectURL(blob);
+                const win = window.open(blobUrl, '_blank', 'noopener,noreferrer');
+                if (!win) {
+                    window.top.location.href = blobUrl;
+                }
+            } catch (e) {
+                try {
+                    window.open(window.location.href, '_blank', 'noopener,noreferrer');
+                } catch (err) {}
+            }
+        }
+
+        // --- Pemuatan MediaPipe Hands Lite Secara Asynchronous (Non-Blocking) ---
+        function injectScript(url, timeout = 8000) {
+            return new Promise((resolve, reject) => {
+                const script = document.createElement('script');
+                script.src = url;
+                script.async = true;
+                script.crossOrigin = 'anonymous';
+
+                const timer = setTimeout(() => {
+                    script.remove();
+                    reject(new Error('Timeout'));
+                }, timeout);
+
+                script.onload = () => {
+                    clearTimeout(timer);
+                    resolve();
+                };
+                script.onerror = () => {
+                    clearTimeout(timer);
+                    script.remove();
+                    reject(new Error('LoadError'));
+                };
+                document.head.appendChild(script);
+            });
+        }
+
+        async function initHandsLiteAsync() {
+            if (isModelReady || isModelLoading) return;
+            isModelLoading = true;
+
+            for (const cdnBase of CDN_SOURCES) {
+                try {
+                    if (typeof window.Hands !== 'function') {
+                        await injectScript(`${cdnBase}/hands.js`);
+                    }
+                    if (typeof window.Hands === 'function') {
+                        handsDetector = new window.Hands({
+                            locateFile: (file) => `${cdnBase}/${file}`
+                        });
+
+                        handsDetector.setOptions({
+                            maxNumHands: 2,
+                            modelComplexity: 0, // Lite model: sangat ringan & cepat di Android
+                            minDetectionConfidence: 0.56,
+                            minTrackingConfidence: 0.54
+                        });
+
+                        handsDetector.onResults((results) => {
+                            rawLandmarks = results.multiHandLandmarks || [];
+                        });
+
+                        isModelReady = true;
+                        break;
+                    }
+                } catch (err) {
+                    // Coba CDN cadangan berikutnya
+                }
+            }
+            isModelLoading = false;
+        }
+
+        // --- Deteksi Pembatasan Iframe / Sandbox Google Sites ---
+        function checkIframeCameraPolicy() {
+            const isEmbedded = window.self !== window.top;
+            let policyAllowsCamera = true;
+            try {
+                if (document.featurePolicy && typeof document.featurePolicy.allowsFeature === 'function') {
+                    policyAllowsCamera = document.featurePolicy.allowsFeature('camera');
+                } else if (document.permissionsPolicy && typeof document.permissionsPolicy.allowsFeature === 'function') {
+                    policyAllowsCamera = document.permissionsPolicy.allowsFeature('camera');
+                }
+            } catch (e) {}
+            return { isEmbedded, policyAllowsCamera };
+        }
+
+        // --- Manajemen Kamera & Multi-Resolusi ---
+        async function populateCameraList() {
+            if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+            try {
+                const devices = await navigator.mediaDevices.enumerateDevices();
+                availableCameras = devices.filter((d) => d.kind === 'videoinput');
+                cameraSelect.innerHTML = '';
+
+                if (availableCameras.length === 0) {
+                    const opt = document.createElement('option');
+                    opt.value = '';
+                    opt.textContent = 'Kamera';
+                    cameraSelect.appendChild(opt);
+                    return;
+                }
+
+                availableCameras.forEach((cam, idx) => {
+                    const opt = document.createElement('option');
+                    opt.value = cam.deviceId;
+                    opt.textContent = cam.label ? cam.label : `Kamera ${idx + 1}`;
+                    cameraSelect.appendChild(opt);
+                });
+
+                if (selectedDeviceId) {
+                    cameraSelect.value = selectedDeviceId;
+                }
+            } catch (e) {}
+        }
+
+        function stopActiveStream() {
+            if (activeStream) {
+                activeStream.getTracks().forEach((t) => {
+                    try { t.stop(); } catch (e) {}
+                });
+                activeStream = null;
+            }
+            videoEl.srcObject = null;
+            rawLandmarks = [];
+            smoothLandmarks = [];
+        }
+
+        async function openCameraWithFallback() {
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                throw new Error('UNSUPPORTED_API');
+            }
+
+            const profiles = selectedDeviceId
+                ? [
+                    { video: { deviceId: { exact: selectedDeviceId }, width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 60, max: 60 } }, audio: false },
+                    { video: { deviceId: { exact: selectedDeviceId }, width: { ideal: 640 }, height: { ideal: 360 } }, audio: false },
+                    { video: { deviceId: { exact: selectedDeviceId } }, audio: false },
+                    { video: true, audio: false }
+                ]
+                : [
+                    { video: { facingMode: { ideal: facingMode }, width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 60, max: 60 } }, audio: false },
+                    { video: { facingMode: { ideal: facingMode }, width: { ideal: 640 }, height: { ideal: 360 } }, audio: false },
+                    { video: { facingMode }, audio: false },
+                    { video: true, audio: false }
+                ];
+
+            let lastErr = null;
+            for (const constraint of profiles) {
+                try {
+                    return await navigator.mediaDevices.getUserMedia(constraint);
+                } catch (err) {
+                    lastErr = err;
+                    if (err && (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError' || err.name === 'SecurityError')) {
+                        throw err;
+                    }
+                }
+            }
+            throw lastErr || new Error('CAMERA_FAILED');
+        }
+
+        async function handleStartCamera() {
+            if (isStartingCamera) return;
+            isStartingCamera = true;
+            isSimulationMode = false;
+
+            startBtn.textContent = 'Menghubungkan...';
+            statusBox.classList.add('hidden');
+
+            const { isEmbedded, policyAllowsCamera } = checkIframeCameraPolicy();
+
+            try {
+                if (isEmbedded && !policyAllowsCamera) {
+                    throw new Error('IFRAME_SANDBOX_BLOCKED');
+                }
+
+                stopActiveStream();
+                const stream = await openCameraWithFallback();
+                activeStream = stream;
+                videoEl.srcObject = stream;
+
+                await new Promise((resolve, reject) => {
+                    const timer = setTimeout(() => reject(new Error('VIDEO_TIMEOUT')), 8000);
+                    videoEl.onloadedmetadata = () => {
+                        clearTimeout(timer);
+                        videoEl.play().then(resolve).catch(reject);
+                    };
+                });
+
+                const track = stream.getVideoTracks()[0];
+                const settings = track && track.getSettings ? track.getSettings() : {};
+                if (settings.deviceId) {
+                    selectedDeviceId = settings.deviceId;
+                }
+                const label = ((track && track.label) || '').toLowerCase();
+                const isRear =
+                    settings.facingMode === 'environment' ||
+                    facingMode === 'environment' ||
+                    label.includes('back') ||
+                    label.includes('rear');
+                isMirrored = !isRear;
+
+                await populateCameraList();
+                if (selectedDeviceId) cameraSelect.value = selectedDeviceId;
+
+                // Sembunyikan layar awal & tampilkan kontrol sudut minimal
+                startOverlay.classList.add('hidden');
+                simBar.classList.add('hidden');
+                cornerControls.classList.remove('hidden');
+                triggerCornerWake();
+
+                // Muat model MediaPipe secara asynchronous di latar belakang setelah kamera aktif
+                initHandsLiteAsync();
+                startMainLoop();
+            } catch (err) {
+            
